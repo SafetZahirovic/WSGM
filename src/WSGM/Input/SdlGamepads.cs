@@ -19,6 +19,10 @@ internal static unsafe class SdlGamepads
     private static bool _initialized;
     private static bool _failed;
     private static readonly Dictionary<SDL_JoystickID, nint> Pads = new();
+
+    // USB vendor and product id per open pad (ManagedUiPad.DeviceKey), so the UI can tell WSGM's own
+    // controllers from an external one while controller management is active.
+    private static readonly Dictionary<SDL_JoystickID, uint> DeviceKeys = new();
     private static readonly List<PadSnapshot> Snapshot = [];
 
     private static readonly (SDL_GamepadButton Sdl, GamepadButtons Flag)[] ButtonMap =
@@ -171,7 +175,8 @@ internal static unsafe class SdlGamepads
                 SDL_GetGamepadAxis(pad, SDL_GamepadAxis.SDL_GAMEPAD_AXIS_LEFT_TRIGGER) / (float)short.MaxValue,
                 SDL_GetGamepadAxis(pad, SDL_GamepadAxis.SDL_GAMEPAD_AXIS_RIGHT_TRIGGER) / (float)short.MaxValue);
 
-            Snapshot.Add(new PadSnapshot((uint)id, current));
+            DeviceKeys.TryGetValue(id, out var deviceKey);
+            Snapshot.Add(new PadSnapshot((uint)id, current, deviceKey));
         }
 
         return Snapshot;
@@ -192,8 +197,12 @@ internal static unsafe class SdlGamepads
         }
 
         Pads[id] = (nint)pad;
+        var vendor = SDL_GetGamepadVendor(pad);
+        var product = SDL_GetGamepadProduct(pad);
+        DeviceKeys[id] = ManagedUiPad.DeviceKey(vendor, product);
         var paddles = SDL_GamepadHasButton(pad, SDL_GamepadButton.SDL_GAMEPAD_BUTTON_LEFT_PADDLE1);
-        Log.Info($"Gamepad added: '{SDL_GetGamepadName(pad)}' type={SDL_GetGamepadType(pad)} paddles={paddles}");
+        Log.Info($"Gamepad added: '{SDL_GetGamepadName(pad)}' type={SDL_GetGamepadType(pad)} "
+                 + $"vid=0x{vendor:X4} pid=0x{product:X4} paddles={paddles}");
     }
 
     private static void ClosePad(SDL_JoystickID id)
@@ -202,6 +211,8 @@ internal static unsafe class SdlGamepads
         {
             return;
         }
+
+        DeviceKeys.Remove(id);
 
         Log.Info($"Gamepad removed: '{SDL_GetGamepadName((SDL_Gamepad*)pad)}'");
         SDL_CloseGamepad((SDL_Gamepad*)pad);
@@ -223,10 +234,24 @@ internal static unsafe class SdlGamepads
             Buttons = buttons;
         }
 
+        /// <summary>Creates a per-controller button snapshot that carries the controller's USB identity.</summary>
+        /// <param name="id">SDL's stable controller identifier for the current connection.</param>
+        /// <param name="buttons">The normalized buttons currently held on that controller.</param>
+        /// <param name="deviceKey">USB vendor and product id from <see cref="ManagedUiPad.DeviceKey" />, or 0 when unknown.</param>
+        public PadSnapshot(uint id, GamepadButtons buttons, uint deviceKey)
+        {
+            Id = id;
+            Buttons = buttons;
+            DeviceKey = deviceKey;
+        }
+
         /// <summary>Gets SDL's stable identifier for the connected controller.</summary>
         public uint Id { get; }
 
         /// <summary>Gets the normalized buttons currently held on the controller.</summary>
         public GamepadButtons Buttons { get; }
+
+        /// <summary>Gets the controller's USB vendor and product id (<see cref="ManagedUiPad.DeviceKey" />), or 0 when unknown.</summary>
+        public uint DeviceKey { get; }
     }
 }

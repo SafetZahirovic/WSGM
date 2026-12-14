@@ -107,7 +107,7 @@ internal sealed class GamepadService : IUiButtonSource, IDisposable
         _timer.Stop();
     }
 
-    /// <summary>Adds the managed controller, which replaces the SDL pads while management is active.</summary>
+    /// <summary>Adds the managed controller, which replaces WSGM's own SDL pads while management is active.</summary>
     /// <param name="pad">Borrowed thread-safe sample projection; switching source takes effect on the next UI poll.</param>
     internal void UseManagedPad(ManagedUiPad pad)
     {
@@ -119,10 +119,20 @@ internal sealed class GamepadService : IUiButtonSource, IDisposable
         var pads = SdlGamepads.Update();
         if (_managed is { IsActive: true } managed)
         {
-            // The SDL pads leave through the stale-pad release below, so a chord in progress on one
-            // cannot stay held. SDL is still pumped, for hotplug.
+            // The managed pad stands in for WSGM's own controllers: the virtual target and the hidden
+            // physical pad, which SDL also sees. Every other pad, such as an external controller, keeps
+            // working. The pads left out go through the stale-pad release below, so a chord in progress
+            // on one cannot stay held.
             _managedPads.Clear();
             _managedPads.Add(new SdlGamepads.PadSnapshot(ManagedPadId, managed.Buttons));
+            foreach (var pad in pads)
+            {
+                if (!managed.IsOwnDevice(pad.DeviceKey))
+                {
+                    _managedPads.Add(pad);
+                }
+            }
+
             pads = _managedPads;
         }
 

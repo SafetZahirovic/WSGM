@@ -1,7 +1,9 @@
+using WSGM.Core;
 using WSGM.Input;
 using WSGM.Shell;
 using CanonicalButtons = LibHandheld.Contracts.CanonicalButtons;
 using CanonicalControllerSample = LibHandheld.Contracts.CanonicalControllerSample;
+using PhysicalDeviceIdentity = LibHandheld.Contracts.PhysicalDeviceIdentity;
 
 namespace WSGM.Tests.Input;
 
@@ -70,6 +72,43 @@ public sealed class ManagedUiPadTests
 
         Assert.False(pad.IsActive);
         Assert.Equal((GamepadButtons)0, pad.Buttons);
+    }
+
+    [Fact]
+    public void AnExternalControllerIsNotOneOfWsgmsOwnPads()
+    {
+        ManagedUiPad pad = new();
+        PhysicalDeviceIdentity builtIn = new()
+        {
+            InstancePath = @"HID\VID_0502&PID_F901\1",
+            VendorId = "0502",
+            ProductId = "F901"
+        };
+
+        pad.SetActive(true, ManagedUiPad.OwnDevices(ManagedControllerTarget.Xbox360, [builtIn]));
+
+        Assert.True(pad.IsOwnDevice(ManagedUiPad.DeviceKey(0x045E, 0x028E)));
+        Assert.True(pad.IsOwnDevice(ManagedUiPad.DeviceKey(0x0502, 0xF901)));
+        Assert.False(pad.IsOwnDevice(ManagedUiPad.DeviceKey(0x045E, 0x0B13)));
+    }
+
+    [Fact]
+    public void AnUnidentifiedSdlPadCountsAsWsgmsOwn()
+    {
+        ManagedUiPad pad = new();
+
+        pad.SetActive(true, ManagedUiPad.OwnDevices(ManagedControllerTarget.SteamDeckComposite, []));
+
+        Assert.True(pad.IsOwnDevice(0));
+        Assert.True(pad.IsOwnDevice(ManagedUiPad.DeviceKey(0x28DE, 0x1205)));
+    }
+
+    [Fact]
+    public void APhysicalNodeWithoutUsbIdsAddsNoKey()
+    {
+        PhysicalDeviceIdentity unnamed = new() { InstancePath = @"ACPI\PNP0C50\0" };
+
+        Assert.Empty(ManagedUiPad.OwnDevices(null, [unnamed]));
     }
 
     [Fact]

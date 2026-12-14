@@ -35,6 +35,24 @@ jobs:
           external/steam-ui-toolkit external/viiper external/windows-device-control
           external/libgpu-driver-interact external/libhandheld
 
+      # Git makes a Windows symlink a file link when its target is missing, and the skill links into
+      # submodules are checked out before the submodules exist, so check-agent-guidance.ps1 cannot
+      # see them as skill directories. Recreate them now as directory links, canonical links first.
+      - name: Recreate skill links into submodules
+        shell: pwsh
+        run: |
+          $names = @(git ls-files -s -- .agents/skills |
+              Where-Object { $_.StartsWith('120000 ') } |
+              ForEach-Object { ($_ -split "`t", 2)[1] } |
+              Where-Object { (git show ":$_") -like '../../external/*' } |
+              ForEach-Object { Split-Path $_ -Leaf })
+          foreach ($root in '.agents/skills', '.claude/skills') {
+              $links = @($names | ForEach-Object { "$root/$_" })
+              foreach ($link in $links) { Remove-Item -LiteralPath $link -Force }
+              git checkout -- $links
+              if ($LASTEXITCODE -ne 0) { throw "Could not recreate the $root links." }
+          }
+
       - name: Set up .NET SDK
         uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
         with:

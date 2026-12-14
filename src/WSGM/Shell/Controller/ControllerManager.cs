@@ -935,12 +935,17 @@ internal sealed class ControllerManager : IAsyncDisposable
         ControllerManagerStatus status;
         lock (_stateGate)
         {
-            _processPriority.SetActive(!_disposed && state is ControllerManagementState.Active);
-            Forwarding.UiPad.SetActive(!_disposed && state is ControllerManagementState.Active);
+            var active = !_disposed && state is ControllerManagementState.Active;
+            _processPriority.SetActive(active);
             status = state is ControllerManagementState.Active or ControllerManagementState.Idle
                 or ControllerManagementState.Native
                 ? _status with { State = state, Detail = detail }
                 : new ControllerManagerStatus(state, null, ProfileSource.None, null, detail);
+            // WSGM's own navigation reads the managed pad in place of the virtual target and the hidden
+            // physical pad, and keeps reading every other controller.
+            Forwarding.UiPad.SetActive(active, active
+                ? ManagedUiPad.OwnDevices(status.Target, _physicalDevices)
+                : ManagedUiPad.NoDevices);
             Volatile.Write(ref _status, status);
         }
 

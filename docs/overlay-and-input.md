@@ -498,10 +498,13 @@ pad on its 16 ms UI-thread poll exactly as it reads an SDL pad, so edges, direct
 chords behave the same and a control already held when a surface opens produces no press. Both turn
 their axes into buttons through `UiPadAxes`: the left stick folds into the D-pad at a 16000/32767
 deadzone, and a trigger presses at half travel. While controller management is Active the managed
-pad is the only pad the UI reads, because SDL sees the same hands through the virtual controller;
-SDL is still pumped for hotplug, and the SDL pads leave through the ordinary stale-pad release so a
-chord in progress on one cannot stay held. When management leaves Active the managed pad clears its
-buttons and the UI reads SDL again.
+pad replaces WSGM's own controllers in SDL's list: the virtual target in effect and the physical pad
+WSGM hides, which SDL still sees because WSGM is on HidHide's allowlist. They are matched by USB
+vendor and product id (`ManagedUiPad.OwnDevices`; the target ids are VIIPER's), and a pad SDL cannot
+identify counts as WSGM's own. Every other pad, such as an external controller, keeps driving the
+UI; a real controller with the same ids as the chosen target is left out with it. The pads left out
+go through the ordinary stale-pad release so a chord in progress on one cannot stay held. When
+management leaves Active the managed pad clears its buttons and the UI reads SDL again.
 
 A VIIPER submission failure is also a target-lifetime event: `DeviceRemove` runs before WSGM forgets
 the handle, because the native device object and feedback callback otherwise outlive the managed

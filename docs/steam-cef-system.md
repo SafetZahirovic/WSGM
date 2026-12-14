@@ -1462,12 +1462,12 @@ several. A unique match on disk proves uniqueness in that bundle, not that its f
 registered or initialized in the current live context. It says nothing about export shapes either,
 which `uniqueFunction` and `exported` resolve in the page.
 
-On an ESM client, the checker rebuilds the binding plan with `eng/build-steam-esm-bindings.mjs`
-and compares it with the embedded `SteamEsmBindings.json`. The plan holds source ranges and SHA-256
+On an ESM client, the checker rebuilds the binding plan with `eng/build-steam-esm-bindings.mjs` and
+compares it with the embedded `SteamEsmBindings.json`. The plan holds source ranges and SHA-256
 hashes for the chunks that own the selected bindings. It carries no Steam script bodies or exported
 names. The live bridge checks the exact entry and chunk hashes and retrieves only the selected
-bindings from already loaded modules. A new entry or changed plan fails the offline check until
-its source is audited and the generated plan is updated.
+bindings from already loaded modules. A new entry or changed plan fails the offline check until its
+source is audited and the generated plan is updated.
 
 ### Checking both Steam channels
 

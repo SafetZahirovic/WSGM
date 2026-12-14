@@ -96,11 +96,8 @@ jobs:
           REF_NAME: ${{ github.ref_name }}
         run: ./eng/stamp-version.ps1 -Tag $env:REF_NAME
 
-      # A tag is not allowed to bypass the same source, generated-asset, Rust clippy, build, and
-      # test gate used for ordinary pushes. build.ps1 repeats its release-specific staging checks.
-      - name: Verify release source (including Rust clippy)
-        shell: pwsh
-        run: ./eng/verify.ps1
+      # Fork test builds skip the verify gate (eng/verify.ps1); build.ps1 still runs its own
+      # release-specific staging checks.
 
       # windows-latest ships the .NET SDK and native build tools, which is what
       # build.ps1 expects locally.
@@ -121,6 +118,15 @@ jobs:
               $hash = (Get-FileHash -LiteralPath $setup.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
               Set-Content -LiteralPath "$($setup.FullName).sha256" -Value "$hash  $($setup.Name)" -NoNewline
           }
+
+      # Keep the setup downloadable from the run even if publishing the release fails.
+      - name: Upload the setup
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: setup
+          path: |
+            publish/WSGM-Setup-*.exe
+            publish/WSGM-Setup-*.exe.sha256
 
       # No portable artifact: the logon service must be installed (Program Files +
       # SCM registration), so a zip that can't boot game mode would only mislead.

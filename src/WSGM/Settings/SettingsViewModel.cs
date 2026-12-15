@@ -133,6 +133,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         DeviceIntegrationEnabled = _config.DeviceIntegration.Enabled;
         DeviceControllerManagementEnabled = _config.DeviceIntegration.ControllerManagementEnabled;
         DeviceKeepGuideChordEdits = _config.DeviceIntegration.KeepGuideChordEdits;
+        DeviceHideBuiltInWhenDocked = _config.DeviceIntegration.HideBuiltInControllerWhenDocked;
         DeviceControllerTargetIndex =
             (int)(_config.Profiles.Global.ControllerTarget ?? ProfileFields.DefaultControllerTarget);
         DeviceAutoTdpEnabled = _config.DeviceIntegration.AutoTdpEnabled;

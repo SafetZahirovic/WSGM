@@ -90,6 +90,7 @@ public sealed partial class SettingsViewModel
         config.DeviceIntegration.Enabled = DeviceIntegrationEnabled;
         config.DeviceIntegration.ControllerManagementEnabled = DeviceControllerManagementEnabled;
         config.DeviceIntegration.KeepGuideChordEdits = DeviceKeepGuideChordEdits;
+        config.DeviceIntegration.HideBuiltInControllerWhenDocked = DeviceHideBuiltInWhenDocked;
         config.DeviceIntegration.AutoTdpEnabled = DeviceAutoTdpEnabled;
         config.Profiles.Global.ControllerTarget = (ManagedControllerTarget)Math.Clamp(DeviceControllerTargetIndex,
             0, Enum.GetValues<ManagedControllerTarget>().Length - 1);

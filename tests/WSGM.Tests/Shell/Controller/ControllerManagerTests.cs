@@ -45,6 +45,34 @@ public sealed class ControllerManagerTests
     }
 
     [Fact]
+    public async Task DockingUnplugsTheVirtualPadKeepsTheBuiltInHiddenAndOutlastsStandby()
+    {
+        Harness harness = new();
+        await using var manager = harness.Manager;
+        var selection = Enabled(ManagedControllerTarget.Xbox360);
+        await manager.StartAsync(selection, [Device()], null, null, CancellationToken.None);
+        Assert.Contains(ManagedUiPad.TargetDevice(ManagedControllerTarget.Xbox360), manager.OwnDeviceKeys);
+
+        await manager.SetDockedPausedAsync(true, true, selection, null, null, CancellationToken.None);
+        Assert.Contains("remove:1", harness.Backend.Operations);
+        Assert.Contains(Device().InstancePath, harness.HidHide.Devices);
+        Assert.Equal(ControllerManagementState.Idle, manager.State);
+        Assert.Equal(ControllerManager.DockedPauseDetail, manager.Snapshot().Detail);
+
+        // A sleep and wake while docked leaves the pad unplugged.
+        await manager.SetDisplaySleepingAsync(true, true, selection, null, null, CancellationToken.None);
+        await manager.SetDisplaySleepingAsync(false, true, selection, null, null, CancellationToken.None);
+        Assert.DoesNotContain(harness.Backend.Operations, operation => operation.StartsWith("create:2"));
+        Assert.Equal(ControllerManagementState.Idle, manager.State);
+
+        await manager.SetDockedPausedAsync(false, true, selection, null, null, CancellationToken.None);
+
+        Assert.Equal(ControllerManagementState.Active, manager.State);
+        Assert.Single(harness.Backend.Operations, operation => operation.StartsWith("create:2"));
+        Assert.Contains(Device().InstancePath, harness.HidHide.Devices);
+    }
+
+    [Fact]
     public async Task ManagementReleasedDuringModernStandbyDoesNotReattachOnWake()
     {
         Harness harness = new();

@@ -732,6 +732,26 @@ internal sealed class DeviceCoordinator : IAsyncDisposable
             _lifetime.Token).ConfigureAwait(false);
     }
 
+    /// <summary>Hides the built-in controller from games while docked, or shows it again.</summary>
+    /// <param name="paused">True while an external display and an external controller are connected.</param>
+    /// <returns>Completion once the virtual target has been unplugged or restored.</returns>
+    internal async Task SetDockedControllerPausedAsync(bool paused)
+    {
+        using var transition = await EnterTransitionAsync(_lifetime.Token).ConfigureAwait(false);
+        if (_disposed)
+        {
+            return;
+        }
+
+        await Controllers.SetDockedPausedAsync(
+            paused,
+            _handheldOwnsController && _client is { IsActive: true },
+            CurrentControllerSelection(),
+            _runningApplicationId,
+            _runningExecutable,
+            _lifetime.Token).ConfigureAwait(false);
+    }
+
     /// <summary>Quiesces the active handheld for suspend or session lock.</summary>
     /// <param name="cancellationToken">Cancels transition waiting and the bounded handheld suspension.</param>
     /// <returns>Suspension completion; the virtual target and physical hiding are retained while forwarding is blocked.</returns>

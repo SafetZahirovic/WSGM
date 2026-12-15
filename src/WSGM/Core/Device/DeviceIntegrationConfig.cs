@@ -33,6 +33,13 @@ public sealed class DeviceIntegrationConfig
     /// </remarks>
     public bool KeepGuideChordEdits { get; set; } = true;
 
+    /// <summary>Whether the built-in controller is hidden from games while the handheld is docked.</summary>
+    /// <remarks>
+    ///     Docked means an external display and an external controller are both connected. Games then
+    ///     see only the external controller, while WSGM's own surfaces keep reading both. Off by default.
+    /// </remarks>
+    public bool HideBuiltInControllerWhenDocked { get; set; }
+
     /// <summary>How the active handheld glyph profile is selected.</summary>
     public DeviceGlyphSelection GlyphSelection { get; set; } = DeviceGlyphSelection.Automatic;
 

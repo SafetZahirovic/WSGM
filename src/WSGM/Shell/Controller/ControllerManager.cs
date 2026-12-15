@@ -33,6 +33,13 @@ internal sealed class ControllerManager : IAsyncDisposable
     /// <summary>What the controller target row says while the physical pad is the target.</summary>
     internal const string NativeDetail = "Steam drives the Steam Deck controller directly.";
 
+    /// <summary>What the controller target row says while Modern Standby holds the target unplugged.</summary>
+    internal const string StandbyPauseDetail = "Virtual controller is paused for Modern Standby.";
+
+    /// <summary>What the controller target row says while docking holds the target unplugged.</summary>
+    internal const string DockedPauseDetail =
+        "Built-in controller is hidden from games while docked with an external controller.";
+
     private readonly IControllerTargetBackend _backend;
     private readonly string _controllerReaderApplication;
     private readonly HidHideOwnership _hidHide;
@@ -47,6 +54,7 @@ internal sealed class ControllerManager : IAsyncDisposable
 
     private IReadOnlyList<PhysicalDeviceIdentity> _physicalDevices = [];
     private bool _displaySleeping;
+    private bool _dockedPaused;
     private bool _standbyTargetPending;
     private string? _standbyDetachFailure;
 
@@ -117,6 +125,16 @@ internal sealed class ControllerManager : IAsyncDisposable
     ///     selection persists, the target creation fails, and management reports itself unavailable.
     /// </remarks>
     internal IReadOnlyList<ManagedControllerTarget> SupportedTargets { get; private set; } = [];
+
+    /// <summary>The device keys of WSGM's own controllers, in every state; see <see cref="ManagedUiPad.OwnDevices" />.</summary>
+    internal IReadOnlySet<uint> OwnDeviceKeys =>
+        ManagedUiPad.OwnDevices(Volatile.Read(ref _status).Target, _physicalDevices);
+
+    /// <summary>Whether anything holds the virtual target unplugged.</summary>
+    private bool Paused => _displaySleeping || _dockedPaused;
+
+    /// <summary>The reason shown while the target is held unplugged; standby wins.</summary>
+    private string PauseDetail => _displaySleeping ? StandbyPauseDetail : DockedPauseDetail;
 
     /// <inheritdoc />
     public async ValueTask DisposeAsync()
@@ -354,11 +372,24 @@ internal sealed class ControllerManager : IAsyncDisposable
             return await EnterNativeUnderGateAsync(resolved, cancellationToken).ConfigureAwait(false);
         }
 
-        if (_displaySleeping)
+        if (Paused)
         {
+            if (_dockedPaused && !_displaySleeping)
+            {
+                // Docked: games use the external controller, so the built-in pad stays hidden from them.
+                var hiddenWhileDocked = await _hidHide.HideAsync(
+                    _controllerReaderApplication,
+                    physicalDevices,
+                    cancellationToken).ConfigureAwait(false);
+                if (!hiddenWhileDocked.Succeeded)
+                {
+                    return SetState(ControllerManagementState.Unavailable, hiddenWhileDocked.Detail);
+                }
+            }
+
             _standbyTargetPending = true;
             SetEffective(resolved);
-            return SetState(ControllerManagementState.Idle, "Virtual controller is paused for Modern Standby.");
+            return SetState(ControllerManagementState.Idle, PauseDetail);
         }
 
         var health = await _backend.DiscoverAsync(cancellationToken)
@@ -409,8 +440,41 @@ internal sealed class ControllerManager : IAsyncDisposable
     }
 
     /// <summary>Unplugs the virtual USB controller during Modern Standby while retaining physical ownership.</summary>
-    internal async Task SetDisplaySleepingAsync(
+    internal Task SetDisplaySleepingAsync(
         bool sleeping,
+        bool physicalControllerReady,
+        ControllerSelection selection,
+        string? applicationId,
+        string? executable,
+        CancellationToken cancellationToken)
+    {
+        return SetPausedAsync(ControllerPause.Standby, sleeping, physicalControllerReady, selection,
+            applicationId, executable, cancellationToken);
+    }
+
+    /// <summary>
+    ///     Unplugs the virtual USB controller while docked with an external controller, keeping the physical
+    ///     pad hidden, so games see only the external controller; plugs it back in once undocked.
+    /// </summary>
+    internal Task SetDockedPausedAsync(
+        bool paused,
+        bool physicalControllerReady,
+        ControllerSelection selection,
+        string? applicationId,
+        string? executable,
+        CancellationToken cancellationToken)
+    {
+        return SetPausedAsync(ControllerPause.Docked, paused, physicalControllerReady, selection,
+            applicationId, executable, cancellationToken);
+    }
+
+    /// <summary>
+    ///     Records one reason to hold the virtual target unplugged. The target leaves when the first reason
+    ///     arrives and comes back when the last one goes, so a sleep while docked does not restore it.
+    /// </summary>
+    private async Task SetPausedAsync(
+        ControllerPause reason,
+        bool paused,
         bool physicalControllerReady,
         ControllerSelection selection,
         string? applicationId,
@@ -420,13 +484,34 @@ internal sealed class ControllerManager : IAsyncDisposable
         await _transition.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            if (_disposed || _displaySleeping == sleeping)
+            var current = reason is ControllerPause.Standby ? _displaySleeping : _dockedPaused;
+            if (_disposed || current == paused)
             {
                 return;
             }
 
-            _displaySleeping = sleeping;
-            if (sleeping)
+            var wasPaused = Paused;
+            if (reason is ControllerPause.Standby)
+            {
+                _displaySleeping = paused;
+            }
+            else
+            {
+                _dockedPaused = paused;
+            }
+
+            if (wasPaused == Paused)
+            {
+                // The other reason still holds the target unplugged; only the reason shown changes.
+                if (_standbyTargetPending)
+                {
+                    SetState(ControllerManagementState.Idle, PauseDetail);
+                }
+
+                return;
+            }
+
+            if (paused)
             {
                 if (_router.Target is null)
                 {
@@ -437,15 +522,15 @@ internal sealed class ControllerManager : IAsyncDisposable
                 try
                 {
                     await Forwarding.DetachForStandbyAsync(cancellationToken).ConfigureAwait(false);
-                    Log.Info("Virtual controller detached for Modern Standby.");
+                    Log.Info($"Virtual controller detached ({reason}).");
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException and not OutOfMemoryException)
                 {
                     _standbyDetachFailure = ex.Message;
-                    Log.Error("Virtual controller detach for Modern Standby failed", ex);
+                    Log.Error($"Virtual controller detach ({reason}) failed", ex);
                 }
 
-                SetState(ControllerManagementState.Idle, "Virtual controller is paused for Modern Standby.");
+                SetState(ControllerManagementState.Idle, PauseDetail);
                 return;
             }
 
@@ -475,7 +560,7 @@ internal sealed class ControllerManager : IAsyncDisposable
                 cancellationToken).ConfigureAwait(false);
             if (restored.State is ControllerManagementState.Active)
             {
-                Log.Info("Virtual controller restored after Modern Standby.");
+                Log.Info($"Virtual controller restored ({reason}).");
             }
             else if (restored.State is ControllerManagementState.Faulted or ControllerManagementState.Unavailable)
             {
@@ -490,6 +575,16 @@ internal sealed class ControllerManager : IAsyncDisposable
         {
             _transition.Release();
         }
+    }
+
+    /// <summary>Why the virtual target is held unplugged.</summary>
+    private enum ControllerPause
+    {
+        /// <summary>The display is off for Modern Standby.</summary>
+        Standby,
+
+        /// <summary>An external display and an external controller are connected.</summary>
+        Docked
     }
 
     /// <summary>
@@ -811,7 +906,7 @@ internal sealed class ControllerManager : IAsyncDisposable
         string? executable,
         CancellationToken cancellationToken)
     {
-        if (_displaySleeping && _standbyTargetPending)
+        if (Paused && _standbyTargetPending)
         {
             return Snapshot();
         }

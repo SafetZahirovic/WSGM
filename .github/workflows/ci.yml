@@ -16,9 +16,67 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Fork: every push builds the tests (which build WSGM) with warnings as errors and runs the tests for
+  # the controller code changed here. Minutes, not the full suite's three-quarters of an hour.
+  quick:
+    if: vars.WSGM_CI_ENABLED == 'true' && github.event_name != 'workflow_dispatch'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: false
+
+      - name: Check out build submodules
+        shell: pwsh
+        run:
+          git submodule update --init --recursive -- external/steam-input-lease
+          external/steam-ui-toolkit external/viiper external/windows-device-control
+          external/libgpu-driver-interact external/libhandheld
+
+      - name: Set up .NET SDK
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      - name: Cache NuGet packages
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', 'Directory.Build.props') }}
+          restore-keys: ${{ runner.os }}-nuget-
+
+      - name: Cache Rust build output
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            external/steam-input-lease/target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('external/steam-input-lease/Cargo.lock') }}
+          restore-keys: ${{ runner.os }}-cargo-
+
+      # WSGM.csproj copies the staged Steam Input Lease library, so it is built first.
+      - name: Build the Steam Input Lease library
+        shell: pwsh
+        run: ./eng/build-steam-input-lease.ps1
+
+      - name: Build
+        shell: pwsh
+        run:
+          dotnet build tests/WSGM.Tests/WSGM.Tests.csproj --configuration Release --warnaserror -m:1
+
+      - name: Test the controller changes
+        shell: pwsh
+        run:
+          dotnet test tests/WSGM.Tests/WSGM.Tests.csproj --configuration Release --no-build --filter
+          "FullyQualifiedName~ManagedUiPadTests|FullyQualifiedName~ControllerManagerTests|FullyQualifiedName~DockedControllerPauseTests|FullyQualifiedName~SettingsSaveMergeTests"
+
   verify:
     # Opt in only after local validation and access to every pinned submodule.
-    if: vars.WSGM_CI_ENABLED == 'true'
+    # Fork: the full gates run only when started by hand (Actions > Validate > Run workflow).
+    if: vars.WSGM_CI_ENABLED == 'true' && github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -115,7 +173,8 @@ jobs:
   # outdated long before a release.
   bundle:
     # Opt in only after local validation and access to every pinned submodule.
-    if: vars.WSGM_CI_ENABLED == 'true'
+    # Fork: the full gates run only when started by hand (Actions > Validate > Run workflow).
+    if: vars.WSGM_CI_ENABLED == 'true' && github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     timeout-minutes: 30
     permissions:
@@ -153,7 +212,8 @@ jobs:
   # job, after a public tag already existed.
   viiper:
     # Opt in only after local validation and access to every pinned submodule.
-    if: vars.WSGM_CI_ENABLED == 'true'
+    # Fork: the full gates run only when started by hand (Actions > Validate > Run workflow).
+    if: vars.WSGM_CI_ENABLED == 'true' && github.event_name == 'workflow_dispatch'
     runs-on: windows-latest
     timeout-minutes: 20
     steps:

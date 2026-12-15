@@ -30,6 +30,14 @@ public sealed partial class SettingsViewModel
         set => SetFieldIfChanged(ref field, value, nameof(DeviceKeepGuideChordEdits));
     }
 
+    /// <summary>Gets or sets whether the built-in controller is hidden from games while docked.</summary>
+    /// <remarks>Only this window edits it, so it is written on every save.</remarks>
+    public bool DeviceHideBuiltInWhenDocked
+    {
+        get;
+        set => SetFieldIfChanged(ref field, value, nameof(DeviceHideBuiltInWhenDocked));
+    }
+
     /// <summary>Gets or sets whether AutoTDP controls the primary power limit.</summary>
     /// <remarks>
     ///     One of the three device settings the running shell also owns: the overlay and the native

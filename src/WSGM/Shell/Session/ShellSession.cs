@@ -81,6 +81,7 @@ public sealed class ShellSession
     private ExplorerDesktopHost? _desktopHost;
     private bool _desktopRecoveryPending;
     private DisplayChangeWindow? _displayChangeWindow;
+    private DockedControllerPause? _dockedPause;
     private Task _managerStartup = Task.CompletedTask;
     private MessageWindow? _messageWindow;
     private SessionModes? _modes;
@@ -767,6 +768,12 @@ public sealed class ShellSession
         // otherwise; the overlay's gamepad poll switches by itself.
         overlay.UseManagedPad(controllers.Controllers.Forwarding.UiPad);
         _system.FollowControllers(controllers.Controllers);
+        // Docked with an external controller, games see only that one (opt-in in Settings).
+        TryStart("docked controller pause", () =>
+        {
+            _dockedPause = new DockedControllerPause(controllers, () => _state.Config);
+            _dockedPause.Start();
+        });
         return overlay;
     }
 
@@ -1308,6 +1315,11 @@ public sealed class ShellSession
     private void DisposeUiOwnedSessionResources(ShutdownSteps steps)
     {
         _boot.ReleaseSplash();
+        steps.Step("Disposing the docked controller pause failed", () =>
+        {
+            _dockedPause?.Dispose();
+            _dockedPause = null;
+        });
         _performance.DisposeOverlayBridge(steps);
         _integrations.DisposeOverlaySources(steps);
         _system.DisposeShellServices(steps);

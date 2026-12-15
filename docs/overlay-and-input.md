@@ -506,6 +506,16 @@ UI; a real controller with the same ids as the chosen target is left out with it
 go through the ordinary stale-pad release so a chord in progress on one cannot stay held. When
 management leaves Active the managed pad clears its buttons and the UI reads SDL again.
 
+Settings > Device > Hide built-in controller when docked (off by default) holds the virtual target
+unplugged while an external display and an external controller are both connected, so games see only
+the external controller. `DockedControllerPause` checks once a second on the UI thread: an SDL pad
+counts as external when it is identified, is not one of WSGM's own and is not a Valve virtual
+gamepad, and a display is external unless its output technology is a built-in panel. A change must
+hold for two checks. The unplug is the Modern Standby one
+(`ControllerManager.SetDockedPausedAsync`), with docking as a second reason: the target comes back
+only when neither holds it, and the physical pad stays hidden throughout. While docked, management
+reports Idle, so WSGM's own surfaces read both pads through SDL.
+
 A VIIPER submission failure is also a target-lifetime event: `DeviceRemove` runs before WSGM forgets
 the handle, because the native device object and feedback callback otherwise outlive the managed
 bookkeeping.

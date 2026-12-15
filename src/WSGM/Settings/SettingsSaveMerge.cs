@@ -89,6 +89,8 @@ internal static class SettingsSaveMerge
         config.GameLibrary.ImportUnroutable = values.GameLibrary.ImportUnroutable;
         config.GameLibrary.ArtworkPreference = values.GameLibrary.ArtworkPreference;
         config.DeviceIntegration.KeepGuideChordEdits = values.DeviceIntegration.KeepGuideChordEdits;
+        config.DeviceIntegration.HideBuiltInControllerWhenDocked =
+            values.DeviceIntegration.HideBuiltInControllerWhenDocked;
         config.Performance.OsdCustomOrder = values.Performance.OsdCustomOrder;
         config.Performance.OsdCustomTime = values.Performance.OsdCustomTime;
         config.Performance.OsdCustomFps = values.Performance.OsdCustomFps;

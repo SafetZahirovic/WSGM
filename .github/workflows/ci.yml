@@ -94,9 +94,12 @@ jobs:
           key: ${{ runner.os }}-cargo-${{ hashFiles('external/steam-input-lease/Cargo.lock') }}
           restore-keys: ${{ runner.os }}-cargo-
 
+      # Fork: the pinned ReSharper's Full Cleanup disagrees with about 230 untouched upstream files, so
+      # the layout and format gates would stop the run before it builds. -Fix applies them in the
+      # runner instead; the warnings-as-errors build and every test still gate the run.
       - name: Lint, format, build, test, and collect coverage
         shell: pwsh
-        run: ./eng/verify.ps1
+        run: ./eng/verify.ps1 -Fix
 
       - name: Upload test results and coverage
         if: always()

@@ -89,6 +89,17 @@
       <Border Classes="setting-row">
         <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
           <StackPanel VerticalAlignment="Center" Spacing="1">
+            <TextBlock Text="Hide built-in controller when docked" Classes="setting-title" />
+            <TextBlock Text="With an external display and an external controller connected, games see only the external controller."
+                       Classes="caption" TextWrapping="Wrap" />
+          </StackPanel>
+          <ToggleSwitch Grid.Column="1" IsChecked="{Binding DeviceHideBuiltInWhenDocked}"
+                        IsEnabled="{Binding DeviceControllerManagementEnabled}" VerticalAlignment="Center" />
+        </Grid>
+      </Border>
+      <Border Classes="setting-row">
+        <Grid ColumnDefinitions="*,Auto" ColumnSpacing="12">
+          <StackPanel VerticalAlignment="Center" Spacing="1">
             <TextBlock Text="Button glyphs" Classes="setting-title" />
             <TextBlock Text="Labels Steam shows for the physical buttons." Classes="caption" TextWrapping="Wrap" />
           </StackPanel>
